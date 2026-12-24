@@ -46,8 +46,14 @@ h2{font-size:20px;margin:0 0 12px}.muted{color:var(--muted);font-size:14px;line-
  </div>
  <div class="controls">
   <button class="primary" id="startBtn">เริ่มกล้อง</button>
+  <button class="primary" id="screenBtn">จับภาพหน้าจอ</button>
   <button class="primary" id="scanBtn">สแกนแต้ม</button>
-  <button class="secondary" id="stopBtn">ปิดกล้อง</button>
+  <button class="secondary" id="stopBtn">หยุดภาพ</button>
+  <label class="secondary" for="imageInput" style="text-align:center;cursor:pointer">เลือกรูปจากเครื่อง</label>
+  <input id="imageInput" type="file" accept="image/*" capture="environment" class="hidden">
+ </div>
+ <div class="panel" style="margin-top:0">
+  <p class="muted">จับภาพหน้าจอ: บนคอมพิวเตอร์ Chrome/Edge เลือกหน้าจอหรือหน้าต่างที่ต้องการแชร์ จากนั้นกดสแกนแต้ม • มือถือบางรุ่นไม่รองรับการแชร์หน้าจอ ให้ใช้ปุ่มเลือกรูปจากเครื่องแทน</p>
  </div>
  <div class="panel">
   <h2>ผลการตรวจจับ</h2><div class="muted" id="status">รอเปิดกล้อง ระบบจะค้นหาลูกเต๋าจากทั้งภาพและอ่านจุดสีดำ/แดง</div>
@@ -70,19 +76,35 @@ var Module={onRuntimeInitialized:function(){cvReady=true;document.getElementById
 </script>
 <script async src="https://docs.opencv.org/4.x/opencv.js" onerror="document.getElementById('status').textContent='โหลด OpenCV ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต';"></script>
 <script>
-let stream=null,rolls=0,history=[],counts=[0,0,0,0,0,0],total=0;
+let stream=null,sourceMode='camera',imageSource=null,rolls=0,history=[],counts=[0,0,0,0,0,0],total=0;
 const $=id=>document.getElementById(id),video=$('video'),overlay=$('overlay'),ctx=overlay.getContext('2d');
 function setStatus(s){$('status').textContent=s}
 async function startCamera(){
  try{
+  stopCapture(false);
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('เบราว์เซอร์ไม่รองรับกล้อง หรือไม่ได้เปิดผ่าน HTTPS');
-  if(stream)stopCamera();
+  document.querySelector('.camera-wrap').style.backgroundImage='none';
   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
-  video.srcObject=stream;await video.play();$('camLabel').textContent='LIVE';$('hint').textContent='วางลูกเต๋า 3 ลูกแบบสามเหลี่ยม ให้เห็นหน้าบนชัด ๆ และอย่าให้ทับกัน';
+  sourceMode='camera';video.srcObject=stream;video.style.display='block';await video.play();$('camLabel').textContent='CAMERA';$('hint').textContent='วางลูกเต๋า 3 ลูกแบบสุ่ม ให้เห็นหน้าบนชัด ๆ แล้วกดสแกน';
   setStatus('เปิดกล้องแล้ว • '+(cvReady?'ระบบอ่านภาพพร้อม':'กำลังโหลด OpenCV…'));
  }catch(e){setStatus('เปิดกล้องไม่สำเร็จ: '+e.message+' • ตรวจสอบสิทธิ์กล้องและ HTTPS')}
 }
-function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;$('camLabel').textContent='Camera';setStatus('ปิดกล้องแล้ว')}
+async function startScreenCapture(){
+ try{
+  stopCapture(false);
+  if(!navigator.mediaDevices?.getDisplayMedia)throw new Error('เบราว์เซอร์นี้ไม่รองรับการจับภาพหน้าจอ กรุณาใช้ Chrome/Edge บนคอมพิวเตอร์ หรือเลือกรูปจากเครื่องแทน');
+  document.querySelector('.camera-wrap').style.backgroundImage='none';
+  stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+  sourceMode='screen';video.srcObject=stream;video.style.display='block';await video.play();$('camLabel').textContent='SCREEN';$('hint').textContent='กำลังจับภาพหน้าจอ • เปิดภาพลูกเต๋าให้เห็นชัด แล้วกดสแกนแต้ม';
+  const track=stream.getVideoTracks()[0];if(track)track.addEventListener('ended',()=>{stopCapture(false);setStatus('หยุดการแชร์หน้าจอแล้ว')});
+  setStatus('เริ่มจับภาพหน้าจอแล้ว • '+(cvReady?'พร้อมสแกน':'กำลังโหลด OpenCV…'));
+ }catch(e){setStatus('จับภาพหน้าจอไม่สำเร็จ: '+e.message+' • หากใช้มือถือ ให้ลองเลือกรูปจากเครื่อง')}
+}
+function stopCapture(show=true){
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ video.srcObject=null;imageSource=null;video.style.display='block';$('camLabel').textContent='Camera';
+ if(show)setStatus('หยุดการจับภาพแล้ว');
+}
 function iou(a,b){let x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y),x2=Math.min(a.x+a.width,b.x+b.width),y2=Math.min(a.y+a.height,b.y+b.height);let inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);return inter/(a.width*a.height+b.width*b.height-inter||1)}
 function findCandidates(gray,edges,w,h){
  let all=[],contours=new cv.MatVector(),hier=new cv.Mat();
@@ -155,10 +177,12 @@ function countPips(hsv,box){
 }
 function detectDice(){
  if(!cvReady||!window.cv||!cv.Mat){setStatus('OpenCV ยังโหลดไม่เสร็จ กรุณารอสักครู่แล้วลองใหม่');return}
- if(!stream||video.readyState<2){setStatus('กรุณาเริ่มกล้องก่อน');return}
- const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh){setStatus('ยังไม่ได้รับภาพจากกล้อง');return}
- overlay.width=video.clientWidth;overlay.height=video.clientHeight;ctx.clearRect(0,0,overlay.width,overlay.height);
- let frame=document.createElement('canvas');frame.width=vw;frame.height=vh;frame.getContext('2d').drawImage(video,0,0,vw,vh);
+ const source=imageSource || (stream&&video.readyState>=2?video:null);
+ if(!source){setStatus('เริ่มกล้อง، จับภาพหน้าจอ หรือเลือกรูปจากเครื่องก่อน');return}
+ const vw=source.naturalWidth||source.videoWidth,vh=source.naturalHeight||source.videoHeight;
+ if(!vw||!vh){setStatus('ยังไม่ได้รับภาพ กรุณาลองใหม่');return}
+ const previewBox=document.querySelector('.camera-wrap');overlay.width=previewBox.clientWidth;overlay.height=previewBox.clientHeight;ctx.clearRect(0,0,overlay.width,overlay.height);
+ let frame=document.createElement('canvas');frame.width=vw;frame.height=vh;frame.getContext('2d').drawImage(source,0,0,vw,vh);
  let src=cv.imread(frame),gray=new cv.Mat(),blur=new cv.Mat(),edges=new cv.Mat(),hsv=new cv.Mat();
  try{
   cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),1.1);cv.Canny(blur,edges,35,115);
@@ -199,7 +223,15 @@ function renderResult(vals,source){
 }
 function renderHistory(){$('history').innerHTML=history.length?history.map(x=>'<div class="log"><span>'+x.vals.join(' • ')+' <small>('+x.source+')</small></span><span>'+x.time+'</span></div>').join(''):'ยังไม่มีประวัติ'}
 function renderBalance(){$('balanceGrid').innerHTML=counts.map((n,i)=>'<div class="statbox"><b>'+(i+1)+'</b><small>'+n+' ครั้ง • '+(total?(n/total*100).toFixed(1):'0.0')+'%</small></div>').join('');$('balanceSummary').textContent=total?'จำนวนหน้าลูกเต๋าที่บันทึกทั้งหมด '+total+' ครั้ง':'ยังไม่มีข้อมูล'}
-$('startBtn').onclick=startCamera;$('stopBtn').onclick=stopCamera;$('scanBtn').onclick=detectDice;
+$('startBtn').onclick=startCamera;$('screenBtn').onclick=startScreenCapture;$('stopBtn').onclick=()=>stopCapture(true);$('scanBtn').onclick=detectDice;
+$('imageInput').onchange=async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ stopCapture(false);
+ const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{imageSource=img;sourceMode='image';video.srcObject=null;video.style.display='none';const wrap=document.querySelector('.camera-wrap');wrap.style.backgroundImage='url("'+url+'")';wrap.style.backgroundSize='contain';wrap.style.backgroundRepeat='no-repeat';wrap.style.backgroundPosition='center';$('camLabel').textContent='IMAGE';$('hint').textContent='เลือกรูปแล้ว • กดสแกนแต้ม';setStatus('โหลดรูปแล้ว • '+(cvReady?'พร้อมสแกน':'กำลังโหลด OpenCV…'));};
+ img.onerror=()=>setStatus('เปิดรูปไม่สำเร็จ กรุณาเลือกรูปอื่น');
+ img.src=url;
+};
 $('randomBtn').onclick=()=>renderResult([1,2,3].map(()=>1+Math.floor(Math.random()*6)),'สุ่มจำลอง');
 $('clearBtn').onclick=()=>{history=[];renderHistory()};
 $('resetBalance').onclick=()=>{counts=[0,0,0,0,0,0];total=0;renderBalance()};
