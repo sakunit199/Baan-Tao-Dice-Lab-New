@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#9b5c3b">
+<title>Baan Tao Dice Lab — Dice Scanner</title>
+<style>
+:root{--brown:#9b5c3b;--brown2:#7e452d;--cream:#f3f0e9;--ink:#211b18;--muted:#756b64;--line:#e5ddd4}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--brown);color:white;padding:22px 18px 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-size:clamp(23px,6vw,34px);font-weight:800;line-height:1.1}.sub{font-size:14px;opacity:.9;margin-top:7px}
+.share{border:0;border-radius:18px;padding:13px 19px;background:#fff;color:#533323;font-size:16px;font-weight:700}
+.notice{margin:18px 0 12px;background:white;color:#211b18;border-radius:15px;padding:13px 16px;font-size:14px;line-height:1.5}
+.tabs{display:flex;gap:0}.tab{flex:1;background:none;border:0;color:#fff;font-weight:750;font-size:17px;padding:17px 8px 13px;border-bottom:4px solid transparent}.tab.active{border-color:white}
+main{max-width:760px;margin:auto}.camera-wrap{position:relative;background:#241b17;min-height:280px;overflow:hidden}
+video{width:100%;display:block;max-height:58vh;min-height:280px;object-fit:cover;background:#241b17}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cam-label{position:absolute;top:13px;left:14px;background:white;border-radius:12px;padding:7px 13px;font-weight:750}
+.hint{position:absolute;bottom:12px;left:12px;right:12px;text-align:center;background:#211b18bb;color:white;border-radius:12px;padding:9px;font-size:13px}
+.controls{display:flex;gap:9px;padding:14px;background:white;flex-wrap:wrap}
+button{cursor:pointer}.primary{background:var(--brown);color:white;border:0;border-radius:13px;padding:13px 17px;font-size:15px;font-weight:750;flex:1}.secondary{background:white;color:var(--brown2);border:1px solid #cdb7a8;border-radius:13px;padding:12px 15px;font-size:14px;font-weight:700;flex:1}
+.panel{margin:14px;background:white;border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 2px 9px #3c24100c}
+h2{font-size:20px;margin:0 0 12px}.muted{color:var(--muted);font-size:14px;line-height:1.5}
+.dice-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.die{width:76px;height:76px;border:1px solid #d8d0c8;border-radius:16px;background:#fff;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:10px;gap:3px;box-shadow:0 2px 5px #0000000b}
+.pip{border-radius:50%;background:#211b18;align-self:center;justify-self:center;width:12px;height:12px}.pip.red{background:#c52d22}
+.result{font-size:22px;font-weight:800;text-align:center}.stat{font-size:42px;font-weight:850;color:var(--brown);line-height:1}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.statbox{background:#f7f4ef;border-radius:13px;padding:12px;text-align:center}.statbox b{display:block;font-size:22px}.statbox small{color:var(--muted)}
+.log{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:9px 0;font-size:14px}.log:last-child{border:0}
+.hidden{display:none!important}footer{text-align:center;color:#8a817a;padding:18px;font-size:12px}
+@media(min-width:650px){.camera-wrap video{max-height:520px}.panel{margin:18px}.controls{padding:18px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top"><div><div class="brand">Baan Tao Dice Lab</div><div class="sub">Handmade in Nonthaburi, Thailand since 1986</div></div><button class="share" id="shareBtn">Share</button></div>
+ <div class="notice" id="notice">กล้องต้องได้รับอนุญาตจากอุปกรณ์ กรุณาเปิดลิงก์นี้ผ่าน Safari หรือ Chrome และใช้งานผ่าน HTTPS</div>
+ <div class="tabs"><button class="tab active" data-tab="scan">Scan</button><button class="tab" data-tab="balance">Balance test</button></div>
+</header>
+<main>
+<section id="scanTab">
+ <div class="camera-wrap">
+  <video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas>
+  <div class="cam-label" id="camLabel">Camera</div>
+  <div class="hint" id="hint">วางลูกเต๋า 3 ลูกบนพื้นเรียบ ให้เห็นหน้าลูกเต๋าชัดเจน แล้วกด “เริ่มกล้อง”</div>
+ </div>
+ <div class="controls">
+  <button class="primary" id="startBtn">เริ่มกล้อง</button>
+  <button class="primary" id="scanBtn">สแกนแต้ม</button>
+  <button class="secondary" id="stopBtn">ปิดกล้อง</button>
+ </div>
+ <div class="panel">
+  <h2>ผลการตรวจจับ</h2><div class="muted" id="status">รอเปิดกล้อง ระบบจะพยายามตรวจจับหน้าลูกเต๋าและนับจุดโดยอัตโนมัติ</div>
+  <div class="dice-row" id="diceRow"><div class="die"></div><div class="die"></div><div class="die"></div></div>
+  <div class="result" id="resultText">— , — , —</div>
+  <div class="grid" style="margin-top:15px"><div class="statbox"><b id="sum">—</b><small>ผลรวม</small></div><div class="statbox"><b id="rollCount">0</b><small>จำนวนครั้งที่สแกน</small></div><div class="statbox"><b id="confidence">—</b><small>ความมั่นใจ</small></div></div>
+ </div>
+ <div class="panel"><h2>สุ่มจำลอง</h2><p class="muted">สุ่มแต้มจำลอง 3 ลูกเพื่อทดสอบหน้าจอเท่านั้น ไม่ใช่ผลจากกล้อง</p><button class="primary" id="randomBtn">สุ่มผลจำลอง</button></div>
+ <div class="panel"><h2>ประวัติการสแกน</h2><div id="history" class="muted">ยังไม่มีประวัติ</div><button class="secondary" id="clearBtn" style="width:100%;margin-top:12px">ล้างประวัติ</button></div>
+</section>
+<section id="balanceTab" class="hidden">
+ <div class="panel"><h2>Balance test — ทดสอบความสมดุล</h2><p class="muted">สแกนลูกเต๋าหลาย ๆ ครั้งในสภาพการทอยที่ใกล้เคียงกัน ระบบจะนับความถี่ของแต้ม 1–6 เพื่อช่วยดูความเบี่ยงเบนเบื้องต้น การทดสอบที่น่าเชื่อถือต้องมีจำนวนครั้งมากและวิธีทอยสม่ำเสมอ</p>
+ <div class="grid" id="balanceGrid"></div><p class="muted" id="balanceSummary" style="margin-top:14px">ยังไม่มีข้อมูล</p><button class="secondary" id="resetBalance" style="width:100%">รีเซ็ตข้อมูล Balance test</button></div>
+</section>
+</main>
+<footer>Dice Lab • การอ่านแต้มเป็นการประมวลผลภาพบนอุปกรณ์ ผลอาจคลาดเคลื่อนตามแสง มุมกล้อง และลักษณะลูกเต๋า</footer>
+<script>
+var cvReady = false;
+var Module = { onRuntimeInitialized: function() {
+  cvReady = true;
+  document.getElementById('status').textContent = 'ระบบประมวลผลภาพพร้อมใช้งาน';
+}};
+</script>
+<script async src="https://docs.opencv.org/4.x/opencv.js" onerror="document.getElementById('status').textContent='โหลดระบบประมวลผลภาพไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต';"></script>
+<script>
+let stream=null,rolls=0,history=[],faces=[];
+const $=id=>document.getElementById(id);
+const video=$('video'),overlay=$('overlay'),ctx=overlay.getContext('2d');
+function setStatus(s){$('status').textContent=s}
+async function startCamera(){
+ try{
+  if(!navigator.mediaDevices?.getUserMedia) throw new Error('เบราว์เซอร์นี้ไม่รองรับกล้อง หรือไม่ได้เปิดผ่าน HTTPS');
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();$('camLabel').textContent='LIVE';$('hint').textContent='จัดลูกเต๋า 3 ลูกให้อยู่ในภาพ เห็นหน้าบนชัด ๆ แล้วกดสแกนแต้ม';setStatus('เปิดกล้องแล้ว • '+(cvReady?'ระบบอ่านภาพพร้อม':'กำลังโหลดระบบอ่านภาพ…'));
+ }catch(e){setStatus('เปิดกล้องไม่สำเร็จ: '+e.message+' • ตรวจสอบสิทธิ์กล้องและเปิดผ่าน Safari/Chrome บน HTTPS');}
+}
+function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;$('camLabel').textContent='Camera';setStatus('ปิดกล้องแล้ว')}
+function detectDice(){
+ if(!cvReady||!window.cv||!cv.Mat){setStatus('ระบบประมวลผลภาพยังโหลดไม่เสร็จ กรุณารอสักครู่แล้วลองใหม่');return}
+ if(!stream||video.readyState<2){setStatus('กรุณาเริ่มกล้องก่อน');return}
+ const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return;
+ const src=document.createElement('canvas');src.width=w;src.height=h;src.getContext('2d').drawImage(video,0,0,w,h);
+ let mat=cv.imread(src),gray=new cv.Mat(),blur=new cv.Mat(),edges=new cv.Mat(),contours=new cv.MatVector(),hier=new cv.Mat();
+ cv.cvtColor(mat,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),1.2);cv.Canny(blur,edges,45,130);cv.findContours(edges,contours,hier,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+ let candidates=[];
+ for(let i=0;i<contours.size();i++){
+  let c=contours.get(i),area=cv.contourArea(c);if(area<w*h*.002||area>w*h*.22)continue;
+  let peri=cv.arcLength(c,true),approx=new cv.Mat();cv.approxPolyDP(c,approx,.045*peri,true);
+  if(approx.rows===4&&cv.isContourConvex(approx)){
+   let r=cv.boundingRect(approx),ratio=r.width/r.height;
+   if(ratio>.65&&ratio<1.45)candidates.push({x:r.x,y:r.y,width:r.width,height:r.height,area});
+  }approx.delete();c.delete();
+ }
+ candidates.sort((a,b)=>b.area-a.area);
+ let chosen=[];
+ for(const c of candidates){if(chosen.every(q=>Math.abs(q.x-c.x)>c.width*.35||Math.abs(q.y-c.y)>c.height*.35))chosen.push(c);if(chosen.length===3)break}
+ ctx.clearRect(0,0,overlay.width,overlay.height);overlay.width=video.clientWidth;overlay.height=video.clientHeight;
+ if(chosen.length<3){cleanup();setStatus('พบหน้าลูกเต๋า '+chosen.length+'/3 ลูก • ปรับมุมกล้องหรือแสงให้สว่างขึ้น และให้เห็นขอบหน้าลูกเต๋าครบ');return}
+ let scaleX=overlay.width/w,scaleY=overlay.height/h,values=[];
+ chosen.forEach((r,idx)=>{
+  ctx.strokeStyle='#54e08a';ctx.lineWidth=3;ctx.strokeRect(r.x*scaleX,r.y*scaleY,r.width*scaleX,r.height*scaleY);
+  let roi=gray.roi(new cv.Rect(r.x,r.y,r.width,r.height)),inner=roi.roi(new cv.Rect(Math.round(r.width*.12),Math.round(r.height*.12),Math.round(r.width*.76),Math.round(r.height*.76)));
+  let th=new cv.Mat();cv.threshold(inner,th,105,255,cv.THRESH_BINARY_INV);
+  let cc=new cv.MatVector(),hh=new cv.Mat();cv.findContours(th,cc,hh,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+  let dots=0, minA=inner.rows*inner.cols*.0015,maxA=inner.rows*inner.cols*.12;
+  for(let j=0;j<cc.size();j++){let co=cc.get(j),a=cv.contourArea(co),bb=cv.boundingRect(co);if(a>minA&&a<maxA&&bb.width>2&&bb.height>2&&bb.width/bb.height>.45&&bb.width/bb.height<2.2)dots++;co.delete()}
+  values.push(dots>=1&&dots<=6?dots:null);
+  roi.delete();inner.delete();th.delete();cc.delete();hh.delete();
+ });
+ cleanup();
+ if(values.some(v=>v===null)){setStatus('ตรวจพบลูกเต๋า แต่การนับจุดไม่ชัดเจน ('+values.map(v=>v??'?').join(', ')+') • ลองเพิ่มแสงและวางกล้องตรงเหนือหน้าเต๋า');return}
+ renderResult(values,'กล้องอ่านภาพ');setStatus('สแกนเสร็จ • ตรวจพบลูกเต๋า 3 ลูก');
+ function cleanup(){mat.delete();gray.delete();blur.delete();edges.delete();contours.delete();hier.delete()}
+}
+function dieHTML(n){let pos={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[n]||[];return '<div class="die">'+Array.from({length:9},(_,i)=>'<span class="'+(pos.includes(i)?'pip':'')+'"></span>').join('')+'</div>'}
+function renderResult(vals,source){
+ faces=vals;rolls++;$('diceRow').innerHTML=vals.map(dieHTML).join('');$('resultText').textContent=vals.join(', ');$('sum').textContent=vals.reduce((a,b)=>a+b,0);$('rollCount').textContent=rolls;$('confidence').textContent=source==='กล้องอ่านภาพ'?'ตรวจพบ 3/3':'จำลอง';
+ history.unshift({vals:[...vals],source,time:new Date().toLocaleTimeString('th-TH')});history=history.slice(0,20);renderHistory();updateBalance(vals);
+}
+function renderHistory(){$('history').innerHTML=history.length?history.map(x=>'<div class="log"><span>'+x.vals.join(' • ')+' <small>('+x.source+')</small></span><span>'+x.time+'</span></div>').join(''):'ยังไม่มีประวัติ'}
+let counts=[0,0,0,0,0,0],total=0;
+function updateBalance(vals){vals.forEach(v=>{counts[v-1]++;total++});renderBalance()}
+function renderBalance(){$('balanceGrid').innerHTML=counts.map((n,i)=>'<div class="statbox"><b>'+(i+1)+'</b><small>'+n+' ครั้ง • '+(total?(n/total*100).toFixed(1):'0.0')+'%</small></div>').join('');$('balanceSummary').textContent=total?'จำนวนหน้าลูกเต๋าที่บันทึกทั้งหมด '+total+' ครั้ง • ค่าคาดหมายหากสมดุลคือประมาณ 16.7% ต่อหน้า':'ยังไม่มีข้อมูล'}
+$('startBtn').onclick=startCamera;$('stopBtn').onclick=stopCamera;$('scanBtn').onclick=detectDice;
+$('randomBtn').onclick=()=>renderResult([1,2,3].map(()=>1+Math.floor(Math.random()*6)),'สุ่มจำลอง');
+$('clearBtn').onclick=()=>{history=[];renderHistory()};$('resetBalance').onclick=()=>{counts=[0,0,0,0,0,0];total=0;renderBalance()};
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('scanTab').classList.toggle('hidden',b.dataset.tab!=='scan');$('balanceTab').classList.toggle('hidden',b.dataset.tab!=='balance')});
+$('shareBtn').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'Baan Tao Dice Lab',url:location.href});else{await navigator.clipboard.writeText(location.href);alert('คัดลอกลิงก์แล้ว')}}catch(e){}};
+renderBalance();
+</script>
+</body></html>
